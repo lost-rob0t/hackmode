@@ -223,6 +223,44 @@
         (tek9:close-database db))
       (remove-test-path root))))
 
+(defun run-options-aware-nuclei-test ()
+  "The MCP run path forwards the options map; an options-aware nuclei
+registration must accept it instead of arity-erroring."
+  (let* ((root (fresh-test-path))
+         (db (tek9:new-database "operation" :path root))
+         (hackmode:*asset-event-hook*
+           (make-instance 'nhooks:hook-any :handlers nil))
+         (sample
+           "{\"template-id\":\"http/misconfig/generic\",\"info\":{\"severity\":\"low\"},\"host\":\"scan.example.com\"}"))
+    (unwind-protect
+         (progn
+           (tek9:open-database db)
+           (hackmode:clear-capability-providers)
+           (hackmode-starlang:register-nuclei-provider
+            :options-p t
+            :runner
+            (lambda (target)
+              (declare (ignore target))
+              sample))
+           (let* ((target
+                    (make-instance 'hackmode:domain
+                                   :record "example.com"
+                                   :record-type "A"))
+                  (scan (hackmode:run-capability
+                         :vuln-scan target
+                         :provider :nuclei
+                         :options (cons :obj (list (cons "foo" "bar")))
+                         :database db)))
+             (assert (eq :succeeded
+                         (hackmode:provider-job-result-state scan))
+                     () "options-aware nuclei accepts the options map")
+             (assert (= 1
+                        (hackmode:provider-job-result-created-count scan)))))
+      (hackmode:clear-capability-providers)
+      (when (tek9:db-is-open-p db)
+        (tek9:close-database db))
+      (remove-test-path root))))
+
 (defun run-registration-delegation-test ()
   ;; The tests system hard-depends on hackmode-provider-recon, so the
   ;; delegation assertions hold unconditionally.
@@ -244,6 +282,7 @@
   (run-nuclei-parser-containment-test)
   (run-nuclei-nonzero-exit-test)
   (run-nuclei-provider-test)
+  (run-options-aware-nuclei-test)
   (run-registration-delegation-test)
   ;; The suites above cleared the registry; leave the image with the
   ;; load-time provider registrations restored.
