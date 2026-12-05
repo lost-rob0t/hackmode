@@ -95,13 +95,21 @@ added, must come on top of these, never instead of them."
     "op_list" "List Hackmode operations"
     "List persisted Hackmode operations and the current selection."
     #'op-list-handler t)
-   (fixed-tool
+   (query-tool
     "op_create" "Create a Hackmode operation"
     "Create and persist an operation. Default workspace root is ~/hackmode/<name> (override with HACKMODE_OPERATIONS_DIR or an explicit path)."
+    (object-tool-schema
+     (list (cons "name" (list :obj (cons "type" "string")))
+           (cons "description" (list :obj (cons "type" "string")))
+           (cons "path" (list :obj (cons "type" "string"))))
+     '("name"))
     #'op-create-handler nil)
-   (fixed-tool
+   (query-tool
     "op_use" "Select the current Hackmode operation"
     "Select an operation as current and open its local store; run tools and asset queries are scoped to it."
+    (object-tool-schema
+     (list (cons "name" (list :obj (cons "type" "string"))))
+     '("name"))
     #'op-use-handler nil)
    (fixed-tool
     "op_status" "Show the current operation"

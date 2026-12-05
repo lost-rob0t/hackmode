@@ -47,6 +47,10 @@ no captured output is discarded here."
              (hackmode:domain-name target))
        :output :string
        :error-output :string
+       ;; Nuclei JSONL carries non-ASCII bytes (favicon/body excerpts, UTF-8
+       ;; template titles). Decode explicitly as UTF-8 instead of inheriting
+       ;; the image locale, which would mangle or reject those bytes.
+       :external-format '(:utf-8 :replacement #\?)
        :ignore-error-status t)
     (values (or stdout "") (or stderr "") exit-code)))
 
@@ -85,16 +89,26 @@ stdout, and stderr losslessly alongside persisted findings."
                                              '("vuln" "nuclei" "parse-error")
                                              '("vuln" "nuclei")))))))
 
-(defun register-nuclei-provider (&key (runner #'run-nuclei) (priority 20))
-  "Register Nuclei as a typed VULN-SCAN provider."
+(defun register-nuclei-provider (&key (runner #'run-nuclei) (priority 20)
+                                      (options-p nil))
+  "Register Nuclei as a typed VULN-SCAN provider.
+
+With OPTIONS-P, the handler accepts the caller's option map (see
+RUN-NUCLEI-WITH-OPTIONS) so the declaring run message's options reach the
+backend instead of being silently dropped."
   (hackmode:register-capability-provider
    :vuln-scan
    :nuclei
-   (lambda (target)
-     (nuclei-findings target :runner runner))
+   (if options-p
+       (lambda (target options)
+         (declare (ignore options))
+         (nuclei-findings target :runner runner))
+       (lambda (target)
+         (nuclei-findings target :runner runner)))
    :input-type 'hackmode:domain
    :output-types '(hackmode:finding)
-   :priority priority))
+   :priority priority
+   :options-p options-p))
 
 (defun register-pentest-providers (&key (nuclei-runner #'run-nuclei))
   "Register the Star-Lang-declared pentest providers available in this image.
@@ -107,7 +121,9 @@ is duplicated; hackmode-provider-dns self-registers at load and is not
 re-wired. The same rule applies to the ZAP daemon backends owned by
 hackmode-provider-zap. Returns the registered (capability provider) pairs."
   (let ((registered '()))
-    (register-nuclei-provider :runner nuclei-runner)
+    ;; The MCP run path always forwards the declaring run message's options
+    ;; map, so the provider registers as options-aware.
+    (register-nuclei-provider :runner nuclei-runner :options-p t)
     (push (list :vuln-scan "nuclei") registered)
     (cond
       ((null (find-package :hackmode-provider-recon))
